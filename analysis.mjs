@@ -494,8 +494,37 @@ assert.equal(api.retryTarget(c),0)
 api.commit(c,'site4',{state:'超时',retry:900000,wait:3600000},true)
 
 assert.equal(api.retryTarget(c),now+3600000)
+assert.equal(api.item(c,'site4').state,'可达')
+assert.equal(api.item(c,'site4').failedState846,'超时')
+assert.equal(api.item(c,'site4').stale,true)
 const raw=readFileSync('probes.ts','utf8')
 const probeCode=stripTypeScriptTypes(raw.replace(/^import .*$/gm,'').replace(/^export /gm,''))
+// Build 046: a verified first sample can finish on another turn.
+{
+ const calls=[]
+ let status=200
+ const {probe,targets}=runInNewContext(probeCode+'\n;({probe,targets})',{
+  Date:Clock,Signal811:{timeout:()=>({aborted:false})},
+  request:async url=>{
+   calls.push(url)
+   return {status,headers:{get:()=>''},text:async()=> 'Netflix '+url.slice(-8)+' "@type":"Movie" "metaData":{"isIndexable":true,"isAvailable":true}'}
+  }
+ })
+ const first={}
+ await probe(0,true,()=>false,false,now+1000,false,first)
+ assert.equal(first.pending.state,'解锁')
+ assert.deepEqual(calls,[targets[0]])
+ const second=await probe(0,true,()=>false,false,now+1000,false,{first:first.pending})
+ assert.equal(second.attempted,2)
+ assert.equal(second.state,'解锁')
+ assert.deepEqual(calls,[targets[0],targets[12]])
+ status=429
+ const limited={}
+ assert.equal((await probe(0,true,()=>false,false,now+1000,false,limited)).state,'限流')
+ assert(!limited.pending)
+ assert.equal((await probe(0,true,()=>false,false,now+1000,false,{first:first.pending})).state,'限流')
+ console.log('PASS staged media, 429 and original retry clock with retained history')
+}
 const testProbe=runInNewContext(probeCode+'\n;probe',{Date:Clock,Signal811:undefined,AbortSignal:{timeout:()=>({aborted:true})},request:async()=>{throw Error('timeout')}})
 await assert.rejects(testProbe(4,true,()=>false,false,now+1000),/budget/)
 assert.equal((await testProbe(4,true,()=>false,false,now+4000)).state,'超时')
@@ -1377,7 +1406,14 @@ console.log('PASS portrait summary isolates releases')
    Date:Clock,vault,targets:Array(13).fill('test'),sources:[['test','sample.test','/']],indices:i=>i===0?[0,12]:[i],
    setTimeout,clearTimeout,policies:async()=>[],read:async()=>({activeProfile:'test',flowMode:'rule',startedAt:tunnel}),
    ipSample:async()=>{exits++;return {tag:'same',ip:{code:'XX'},host:'sample.test'}},
-   success:()=>true,probe:async i=>{probes.push(i);return {state,retry:state==='限流'?3600000:0}}
+   success:()=>true,probe:async (i,auto,follow,extra,end,zone,phase)=>{
+    probes.push(i)
+    if(i===0){
+     assert(phase&&!phase.first)
+     phase.pending={state:'可达',cc:'',origin:'',reason:'page',status:200,wait:0}
+    }
+    return {state,retry:state==='限流'?3600000:0}
+   }
   })
   env.toggleMaintenance()
   const ctx={...c,tunnel,paths:Array(15).fill('DIRECT'),match:async links=>links.map(()=>changed?'Other':'DIRECT')}
@@ -1414,7 +1450,7 @@ console.log('PASS portrait summary isolates releases')
    assert.equal(cold.exits,0)
  }
  assert.deepEqual((await run(900,{ip:false,owner:false})).jobs,[])
- for(const opt of [{owner:false},{dns:false},{slow:true}])assert.deepEqual((await run(900,opt)).jobs,[])
+ for(const opt of [{owner:false},{dns:false}])assert.deepEqual((await run(900,opt)).jobs,[])
  assert.equal((await run(900,{changed:true})).sample,null)
  assert.equal((await run(900,{state:'超时'})).sample,null)
  assert.equal((await run(900,{state:'限流'})).sample.state,'限流')
@@ -1432,7 +1468,16 @@ console.log('PASS portrait summary isolates releases')
   else assert.match(note,/平台单项轮转/)
   assert.equal(exits,Number(room>=1200))
  }
- for(const opt of [{age:91*minute},{age:62*minute,owner:false},{age:62*minute,slow:true}]){
+ // Only Netflix and the two long AI pages remain. The first leg of
+ // Netflix now fits; it must not count as an available service.
+ for(const [room,age] of [[900,0],[1325,62*minute]]){
+  const pending=await run(room,{age,slow:true})
+  assert.deepEqual(pending.jobs,[0])
+  assert.equal(pending.aux.written,0)
+  assert.equal(pending.sample,null)
+  assert.match(pending.aux.detail,/首样本已复核/)
+ }
+ for(const opt of [{age:91*minute},{age:62*minute,owner:false}]){
   assert.deepEqual((await run(1325,opt)).jobs,[])
  }
  assert.equal((await run(1325,{age:62*minute,changed:true})).sample,null)

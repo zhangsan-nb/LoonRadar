@@ -10,11 +10,11 @@
 
 [快速开始](#快速开始)　·　[小号与中号](#小号与中号)　·　[外观设置](#外观设置)　·　[定时维护](#设置定时维护)　·　[桌面仍显示旧数据](USAGE.md#提交返回后桌面仍旧)
 
-## v8.3.22 更新 · Build 045
+## v8.3.23 更新 · Build 046
 
-- **出口定位**　完整 IP 查询连续错过后台窗口或失败后，脚本可改用一个可用来源恢复定位。单源基础定位不会刷新风险评分。
-- **历史地图**　定位满两小时后，只有同一隧道、线路仍匹配且近半小时复核同址时，才能继续显示橙点，最长六小时。风险评分一小时后显示待核。
-- **平台补测**　空闲短窗口可继续处理此前未能完成的流媒体和 AI 单项。四种尺寸布局和刷新间隔保持不变。[查看离线对照与限制](REVIEW.md)
+- **流媒体和 AI 轮流补测**　出口 IP 连续失败时，系统原有的后台窗口也能留出机会检测平台，减少六项服务一直显示待补的情况。
+- **分两次完成检测**　Netflix、Spotify、YouTube 可分轮取得两个样本。第一份样本通过复核后暂存，第二份也核对成功才合并。出口或线路变化时重新采样。
+- **历史结果与诊断**　临时连接失败或超时时，可保留同线路的历史结果和原采样时间。诊断可区分等待第二样本、检测限流和已完成合并。[查看离线对照与限制](REVIEW.md)
 
 标题栏的统计时间、IP 时间、测速时间和排行时间各自独立。iOS 决定实际重绘时机。[查看排查步骤](USAGE.md#提交返回后桌面仍旧)
 
@@ -81,7 +81,7 @@
 
 - 收藏上面的固定导入链接。每次发布后重新打开，在 Scripting 中确认导入。升级前请备份个人修改，脚本不主动检查更新。Scripting 远程资源设置见 [使用说明](USAGE.md)。
 - 固定入口跟随 GitHub 标记为 Latest 的正式版。若下载跳转受阻，可用 [main 分支备用包](https://raw.githubusercontent.com/zinhan666/LoonRadar/main/LoonRadar-Share.scripting)，导入前请核对版本。
-- [v8.3.22 发布说明](https://github.com/zinhan666/LoonRadar/releases/tag/v8.3.22) · [导入指定版 v8.3.22](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Fdownload%2Fv8.3.22%2FLoonRadar-Share.scripting%22%5D) · [下载 v8.3.22](https://github.com/zinhan666/LoonRadar/releases/download/v8.3.22/LoonRadar-Share.scripting)
+- [v8.3.23 发布说明](https://github.com/zinhan666/LoonRadar/releases/tag/v8.3.23) · [导入指定版 v8.3.23](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Fdownload%2Fv8.3.23%2FLoonRadar-Share.scripting%22%5D) · [下载 v8.3.23](https://github.com/zinhan666/LoonRadar/releases/download/v8.3.23/LoonRadar-Share.scripting)
 - 请选择 .scripting 安装包。GitHub 自动生成的 Source code 和 Code → Download ZIP 是仓库源码。平台图标与离线地图均随安装包提供。
 
 <details>

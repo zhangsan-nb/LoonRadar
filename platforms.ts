@@ -2,7 +2,7 @@ import {lightStandard823,view550,epoch525,hidden521,readFrame780} from './storag
 // 线路匹配、平台缓存与按预算补测
 import { policies, read, resolve } from './client'
 import { estimate, ipSample, networkType, simulated, sources } from './exit'
-import { extended, extraIndices, indices, probe, redirect, success, targets } from './probes'
+import { type ProbePhase, extended, extraIndices, indices, probe, redirect, success, targets } from './probes'
 import { radarVersion, beforeReset, claim526, get, hour, maintenanceOn, memo, priority527, put, recent, release526, scopeKey, selection, within } from './storage'
 
 // Public landing pages from the Egern radar by lylywayr / ErrBin.
@@ -165,12 +165,46 @@ function location845(v:any){
   return {...v.ip,score:null,risk:'未知'}
 }
 
+// A pair is not a site sample. Keep only classified evidence, the route
+// signature and an optional allowlisted hop. Never persist a response body.
+const pairKey=(i:number)=>'manual451.pair846.'+i
+type FirstSample846={at:number,first:NonNullable<ProbePhase['first']>,hop?:Hop}
+type Stages846=Map<number,FirstSample846|undefined>
+// The policy label can stay unchanged after a new exit is observed.
+function pairExit846(c:Context){
+  const ip=item(c,'ip')
+  return ip?.changed?'changed.'+ip.when:ip?.tag||''
+}
+export function pendingPair846(c:Context,i:number):FirstSample846|undefined{
+  if(!c.tunnel||indices(i).length!==2||!primaryReady(c,i))return
+  const v=get(pairKey(i))
+  if(!v)return
+  const latest=get('site'+i)
+  if(v.version!==radarVersion||v.tunnel!==c.tunnel||v.selection!==c.selection||
+     v.path!==route(c,'site'+i)||!recent(v.at,hour/2)||priorTunnel(c,v.at)||beforeReset(v.at)||
+     v.epoch!==epoch525()||v.exit!==pairExit846(c)||
+     !(v.at>Math.max(latest?.when||0,latest?.failedAt||0))||!v.first?.status||
+     !Number.isInteger(v.first.status)||v.first.status<100||v.first.status>=500||
+     !['解锁','不可用','可用','受限','待登录','拒绝','跳转','未知','可达'].includes(v.first.state)||
+     typeof v.first.reason!=='string'||typeof v.first.cc!=='string'||typeof v.first.origin!=='string'||
+     !Number.isFinite(v.first.wait)||v.first.wait<0||v.first.wait>86400000||
+     (v.hop&&(!hops({hops:[v.hop]}).length||v.hop.k!==i||c.extra[v.hop.url]&&c.extra[v.hop.url]!==c.paths[i])))return
+  return v
+}
+
 export function commit(c:Context,id:string,data:any,failed:boolean){
   const now=Date.now(),old=item(c,id)
   const attempts=failed?(old?.attempts||0)+1:0
   const cap=id==='ip'||id==='dns'||['超时','连接失败'].includes(data.state)?hour/2:data.state==='异常'?hour:data.state==='验证'?2*hour:6*hour
   const transient=id.startsWith('site')&&['超时','连接失败'].includes(data.state)
   const retry=now+Math.max(Math.min((transient?300000:data.retry||(id==='ip'?300000:hour/4))*2**Math.min(attempts-1,4),cap),data.wait||0)
+  // A transport failure is not new platform evidence. Preserve the original
+  // sample age and the normal retry clock. Explicit challenges always win.
+  if(failed&&transient&&old?.ok&&!['未知','拒绝','分流差异'].includes(old.state)&&
+     old.path===route(c,id,data)&&!beforeReset(old.when)&&now-old.when<ttl(id)*2){
+    put(id,{...old,attempts,failedAt:now,failedState846:data.state,stale:true,next:retry})
+    return 'history'
+  }
   if(failed&&!data.changed&&old?.ok&&now-old.when<ttl(id)*2&&!['验证','限流'].includes(data.state)&&!id.startsWith('site')){
     put(id,{...old,attempts,failedAt:now,stale:true,next:retry})
     return
@@ -325,7 +359,10 @@ export function retryTarget(c?:Context|null){
  }
  if(c)for(let i=0;i<12;i++){
    const e=item(c,'site'+i)
-   if(e&&!e.ok&&['超时','连接失败'].includes(e.state)&&e.next>Date.now())next=Math.min(next,e.next)
+   // A retained result is usable as history, but its latest transport
+   // failure still owns the original retry deadline (including Retry-After).
+   const failure=e?.stale?e.failedState846:!e?.ok?e?.state:undefined
+   if(failure&&['超时','连接失败'].includes(failure)&&e.next>Date.now())next=Math.min(next,e.next)
  }
  return Number.isFinite(next)?next:0
 }
@@ -350,6 +387,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
   const reasons:Record<number,{at:number,note:string}>={}
   const writtenSites=new Map<number,number>()
   let dispatched809:number[]=[],dispatchAt809=0
+  const staged:Stages846=new Map()
   const phase809:Record<number,string>={}
   const outcome809:string[]=[]
   const observe809=(source:string,state:string,elapsed:number)=>{
@@ -408,6 +446,18 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
   // second request or a shorter route verification. Scope misses to this owner.
   const room845=cutoff-Date.now(),key845='manual451.exitBudget845'
   const narrow845=mode==='auto'&&plan.full&&c.tunnel&&room845>=800&&room845<1200
+  // A failed exit must not take every shared turn in the 1200..1549 ms gap.
+  // The first check, dedicated renewal, ordinary cooldown and roomy windows
+  // keep their original admission. Only an actual dispatch consumes a turn.
+  const lastExit=mode==='auto'&&!renew&&plan.full&&c.tunnel&&jobs.length&&room845>=800&&room845<1550
+    ?get('manual451.ip538'):null
+  const rotateExit=!!(lastExit&&lastExit.tunnel===c.tunnel&&!lastExit.light&&
+    recent(lastExit.at,hour/2)&&!beforeReset(lastExit.at)&&lastExit.at>=Number(c.tunnel)&&
+    (!lastExit.scope846||lastExit.scope846===c.scope)&&
+    /超时|查询失败|未取得响应|中断|复核未完成/.test(lastExit.state)&&
+    (!cachedIP?.ok||cachedIP.stale||cachedIP.changed)&&
+    (batch527?.tunnel!==c.tunnel||batch527.at<lastExit.at)&&valid551()&&!priority527()&&
+    jobs.some(i=>i!==6&&i!==7&&!recent(get('try451.'+i),300000)&&!c.paths[i].startsWith('REJECT')))
   let basicHost=''
   if(mode==='auto'&&plan.full&&c.tunnel&&(narrow845||renew||cachedIP?.stale||cachedIP?.ok===false)&&
      valid551()&&!priority527()&&(!managed551||maintenanceOn())){
@@ -424,7 +474,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
     // full windows. At the next due check, do not start that wait again.
     const dueAgain=cachedIP?.checked>cachedIP?.when&&plan.light&&!recent(cachedIP.checked,hour/2)&&
       !(last?.basic845&&last.at>cachedIP.checked&&recent(last.at,hour/2))
-    if(room845>=800&&!rechecked845(cachedIP)&&!protect&&
+    if(!rotateExit&&room845>=800&&!rechecked845(cachedIP)&&!protect&&
        (narrow845&&(dueAgain||misses>=2||!sample&&misses>=1)||failedFull&&(renew||cachedIP?.stale||cachedIP?.ok===false))){
       const {health}=prefs(c)
       const eligible=(h:string)=>!!c.paths[ipIndex(h)]&&!c.paths[ipIndex(h)].startsWith('REJECT')&&
@@ -457,13 +507,19 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
       // Allow one previously deferred page in a near-miss window. Keep
       // the normal route verification reserve, IP priority and batch cap.
       const room807=cutoff-Date.now()
-      // Multi-sample services need sequential replies. Don't spend the
-      // only short slot on a known miss. No try stamp, server penalty or
-      // forced wake for an unstarted service.
+      // Use one endpoint per short turn. Keep the lightweight IP check
+      // alone when it is due; never add a staged request alongside it.
       if(pair812&&room807<2450){
         for(let j=jobs.length-1;j>=0;j--){
           const i=jobs[j]
-          if(indices(i).length>1&&(room807<1550||stalled811(i)&&room807<2250&&jobs.some(k=>indices(k).length===1))){
+          if(indices(i).length===1)continue
+          const split=room807<1550||stalled811(i)&&room807<2250
+          if(split&&(!plan.light||plan.full)&&room807>=800&&c.tunnel&&c.tunnel<=Date.now()&&!recent(tries[i],300000)&&
+             !c.paths[i].startsWith('REJECT')&&indices(i).every(k=>c.paths[k]===c.paths[i])){
+            staged.set(i,pendingPair846(c,i))
+            continue
+          }
+          if(split){
             skipReason(i,'双样本预算不足，等待较长窗口')
             jobs.splice(j,1)
           }
@@ -516,13 +572,14 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           rechecked845(cachedIP)&&get(sharedKey)?.checked845!==cachedIP.checked))
       // A full exit check cannot start below its existing 1200 ms floor.
       // The unused slot can serve a single short site, even on a cold IP.
-      spare836=tight&&remaining<1200&&plan.full&&!plan.pause&&!!c.tunnel
+      spare836=tight&&remaining<1200&&plan.full&&!plan.pause&&!!c.tunnel||
+        rotateExit&&remaining>=800&&remaining<1550
       if(spare836)borrow8311=false
       short8310=spare836||borrow8311||tight&&remaining<1000&&!plan.ready&&!due(c,'dns')
       if(short8310){
         // A short-window miss can outlive every other due item in its
         // lane. Reuse only an idle slot after the existing deferral period.
-        const fits=(i:number)=>indices(i).length===1&&i!==6&&i!==7&&!recent(tries[i],300000)&&
+        const fits=(i:number)=>(indices(i).length===1||staged.has(i))&&i!==6&&i!==7&&!recent(tries[i],300000)&&
           !c.paths[indices(i)[0]].startsWith('REJECT')
         const idle=!jobs.some(i=>fits(i)&&!stalled811(i))
         for(let j=jobs.length-1;j>=0;j--){
@@ -533,7 +590,6 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           }
         }
       }
-      if((spare836||borrow8311)&&!jobs.length)spare836=borrow8311=short8310=false
       const slots810=short8310?1:remaining<1000||plan.full&&remaining<1550?0:
         remaining<1850||plan.full||exitRetry808?1:remaining<2450||plan.light?2:cap
       // Do not repeatedly spend a short window on the same slow page.
@@ -543,6 +599,13 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           skipReason(jobs[j],'预算不足，等待较长窗口')
           jobs.splice(j,1)
         }
+      }
+      if((spare836||borrow8311)&&!jobs.length)spare836=borrow8311=short8310=false
+      // Finish a confirmed first sample before it ages out. Otherwise take
+      // single-page services first. balancedJobs still separates the lanes.
+      if(staged.size){
+        const rank=(i:number)=>staged.get(i)?0:staged.has(i)?2:1
+        jobs.sort((a,b)=>rank(a)-rank(b))
       }
       // Extra time is for each response, not additional concurrent jobs.
       const oldWindow811=room810-Math.max(800,Math.min(partialMaintenance?1000:1350,
@@ -554,12 +617,12 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
       if(aux){
         aux.slots=limit810
         aux.short=short8310
-        aux.reason=short8310&&jobs.length&&jobs.every(stalled811)?'空闲短窗轮转补测':remaining<800?'净窗口不足':spare836?'全查窗口不足，单项补测':borrow8311?'平台单项轮转':
+        aux.reason=short8310&&jobs.length&&jobs.every(stalled811)?'空闲短窗轮转补测':remaining<800?'净窗口不足':rotateExit&&spare836?'出口失败后轮转补测':spare836?'全查窗口不足，单项补测':borrow8311?'平台单项轮转':
           plan.full&&!limit810?'出口优先':!jobs.length?'无匹配单项':!limit810?'短窗条件不足':
           short8310?'短窗补测':'常规分配'
       }
-      const mediaTurn=limit810===1&&get('turn520')==='media'&&
-        jobs.some(i=>i<6&&(short8310||(!!aux&&managed551)||Number.isFinite(mediaWait808(i))))
+      const mediaTurn=limit810===1&&get('turn520')!=='ai'&&
+        jobs.some(i=>i<6&&(short8310||staged.size>0||(!!aux&&managed551)||Number.isFinite(mediaWait808(i))))
       const chosen=balancedJobs(jobs,limit810,rescueAI&&!mediaTurn)
       if(slow810&&chosen.length===2&&(chosen[0]<6)===(chosen[1]<6))chosen.pop()
       if(rescueAI&&chosen.some(i=>delayed(i)||waitingAI(i))&&Date.now()<cutoff-620)memo('rescue527',Date.now())
@@ -568,6 +631,12 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
         // Keep only an index, never a URL or a cached route. Prefer the other lane.
         const other=(i:number)=>i!==chosen[0]&&(i<6)!==(chosen[0]<6)
         nextSite=jobs.find(other)??jobs.find(i=>i!==chosen[0])
+      }
+      // A larger follow-up window can finish a short-window pair without
+      // downloading the first page again. Manual probes always run in full.
+      for(const i of chosen)if(!staged.has(i)&&indices(i).length===2){
+        const first=pendingPair846(c,i)
+        if(first)staged.set(i,first)
       }
       jobs.splice(0,jobs.length,...chosen)
     }
@@ -640,7 +709,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
   const wantIP=!!basicHost||canExit810&&!platformOnly&&(!auto||plan.full&&c.paths.slice(targets.length,-1).some(x=>!!x&&!x.startsWith('REJECT')))
   const light=canExit810&&auto&&!platformOnly&&!wantIP&&lightDue
   const wantDNS=!basicHost&&!renew&&!platformOnly&&!only&&(!auto||due(c,'dns'))
-  if(aux)aux.exit=basicHost?'基础定位中':borrow8311&&jobs.length?'本轮让给平台':wantIP?'全查中':light?'轻查中':
+  if(aux)aux.exit=basicHost?'基础定位中':(borrow8311||rotateExit&&spare836)&&jobs.length?'本轮让给平台':wantIP?'全查中':light?'轻查中':
     plan.pause?'退避中':!plan.ready?'未到期':!canExit810?(narrow845?'全查不足 '+Math.round(room845)+'ms':'时间不足'):'无可用线路'
   // A missed *start* has no provider failure receipt. Remember it only for
   // this validated sample, without touching its timestamps or scheduling a wake.
@@ -661,7 +730,9 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
   const pending:{id:string,data:any,failed:boolean}[]=[]
   let summary=''
   const ticket551=managed551?get('tick518')?.token:undefined
-  const e551=managed551?epoch525():''
+  const pairActive=jobs.some(i=>staged.has(i))
+  const e551=managed551||pairActive?epoch525():''
+  const exit846=pairActive?pairExit846(c):''
   const live551=()=>!managed551?valid551():(!ticket551||get('tick518')?.token===ticket551)&&maintenanceOn()&&
     valid551()&&e551===epoch525()&&!hidden521(start)&&!beforeReset(start)&&!priority527()
   const attemptedIP=wantIP||light
@@ -691,7 +762,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
       if(aux)aux.exit='基础定位未启动，条件变化'
       return
     }
-    memo('manual451.ip538',{at:start,origin,light,basic845:!!basicHost,renew835:renew,state:'检测中',tunnel:c.tunnel,history809})
+    memo('manual451.ip538',{at:start,origin,light,basic845:!!basicHost,renew835:renew,state:'检测中',scope846:c.scope,tunnel:c.tunnel,history809})
     let changed=''
     if(basicHost){
       const opts=prefs(c)
@@ -771,6 +842,9 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           return
         }
         const single=(message:string)=>{if(aux&&jobs.length===1)aux.detail=sites[i][0]+' · '+message}
+        const first=staged.get(i)
+        const phase:ProbePhase|undefined=staged.has(i)?{first:first?.first}:undefined
+        if(phase)single(first?'等待第二样本':'等待首样本')
         const result=await probe(i,auto,async(k,url)=>{
           if(Date.now()>=cutoff){unsafe=true;return false}
           const n=c.extra[url]||(await c.match([url],auto?cutoff:undefined))[0]
@@ -779,7 +853,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           links.push({k,url})
           c.extra[url]=n
           return Date.now()<cutoff
-        },false,auto?cutoff-120:cutoff,zone&&mode==='ai').catch(e=>{
+        },false,auto?cutoff-120:cutoff,zone&&mode==='ai',phase).catch(e=>{
           single(e?.message==='budget'?'探测预算不足':'探测中断')
           if(auto&&e?.message==='budget'){skipReason(i,(managed551?'维护':'组件')+'预算不足，保留上次结果 · '+Math.max(0,cutoff-start)+'ms');return null}
           throw e
@@ -795,9 +869,13 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
           return
         }
         if(links.some(h=>c.extra[h.url]!==c.paths[h.k])){
+          if(phase)phase.pending=undefined
           result.state='分流差异';result.reason='跳转线路不同，已停止跟随';result.cc='';result.origin='地区冲突'
         }
-        if(!unsafe)pending.push({id:'site'+i,data:{...result,i,hops:links},failed:!!result.retry})
+        if(!unsafe){
+          const data=phase?.pending?{i,hops:links,first846:phase.pending}:{...result,i,hops:links}
+          pending.push({id:'site'+i,data,failed:!!result.retry})
+        }
     })
   }
   let count=0,done=0,ipSaved=false,lastContext=c
@@ -807,7 +885,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
     const dnsOnly=auto&&finished.every(t=>t.id==='dns')
     const status=dnsOnly?await within(read('loon_status',{},undefined,end),end):null
     const after=dnsOnly?(status&&JSON.stringify([status.activeProfile,status.flowMode])===c.scope?c:null)
-      :auto?await within(verifyBatch480(c,finished,end),end):await live(only)
+      :auto?await within(verifyBatch480(c,finished,end,staged),end):await live(only)
     const checkedStart=status?.startedAt??after?.tunnel
     if(tunnelChanged(c,{startedAt:checkedStart})){
       noteReconnect(c,checkedStart)
@@ -829,13 +907,42 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
       if(id==='ip'&&data.host&&!c.paths[ipIndex(data.host)])continue
       if(id.startsWith('site'))phase809[data.i]='线路复核未通过'
       if(id.startsWith('site')&&(!primaryReady(after,Number(id.slice(4)))||hops(data).some(h=>!after.extra[h.url])))continue
-      if(route(c,id,data)!==route(after,id,data))continue
+      const sameRoute=route(c,id,data)===route(after,id,data)
+      if(id.startsWith('site')&&staged.has(data.i)){
+        const first=staged.get(data.i)
+        // A missing check can be retried. A confirmed change invalidates
+        // this receipt only, never a newer one from a concurrent owner.
+        const hopPath=first?.hop?after.extra[first.hop.url]:undefined
+        if(!sameRoute||after.tunnel!==c.tunnel||after.selection!==c.selection||!after.tunnel||
+           e551!==epoch525()||pairExit846(after)!==exit846||
+           (hopPath&&hopPath!==after.paths[data.i])){
+          if(first&&get(pairKey(data.i))?.at===first.at)memo(pairKey(data.i),null)
+          phase809[data.i]='线路或出口变化，双样本需重测'
+          continue
+        }
+        if(first?.at!==pendingPair846(after,data.i)?.at)continue
+        if(first?.hop){
+          if(!hopPath)continue
+          data.hops=[first.hop,...data.hops]
+        }
+      }else if(!sameRoute)continue
       if(id.startsWith('site'))phase809[data.i]='已有较新样本'
       const prior=get(id)
       if(id==='ip'&&invalidated780){
         if(!prior?.changed||prior.change780!==start||prior.when!==invalidated780)continue
       }else if(prior?.when>start||id==='ip'&&Math.max(prior?.checked||0,prior?.checkAttempt||0,prior?.failedAt||0)>start)continue
 
+      if(data.first846){
+        const pendingAt=get(pairKey(data.i))?.at
+        if(Math.max(prior?.when||0,prior?.failedAt||0)>=start||
+           pendingAt>=start&&pendingAt<=Date.now())continue
+        const saved=memo(pairKey(data.i),{at:start,version:radarVersion,epoch:e551,exit:exit846,tunnel:c.tunnel,
+          selection:c.selection,path:route(after,id),first:data.first846,hop:data.hops[0]})
+        phase809[data.i]=saved?'首样本已复核，待第二样本':'首样本暂存失败'
+        skipReason(data.i,phase809[data.i])
+        committed.add(id)
+        continue
+      }
       if(id==='ip'&&data.checkOnly){
         const cur=item(after,id)
         if(cur?.when===data.when&&cur?.tag===data.tag){
@@ -853,7 +960,14 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
         data.collectedVersion=radarVersion
       }
       if(id.startsWith('site'))phase809[data.i]='写入未确认'
-      try{commit(after,id,data,failed)}catch{if(id==='ip')ipState='写入失败';continue}
+      try{
+        if(commit(after,id,data,failed)==='history'){
+          committed.add(id)
+          phase809[data.i]=data.state+'，保留历史结果'
+          skipReason(data.i,phase809[data.i])
+          continue
+        }
+      }catch{if(id==='ip')ipState='写入失败';continue}
       committed.add(id)
       if(id==='ip')ipState=failed?'查询失败':'采样完成'
       const key=id.startsWith('site')?(data.i<6?'media':'ai'):id
@@ -864,6 +978,8 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
         const written=get(id)
         if(written?.when>=start&&written.collector===data.collector&&written.collectedVersion===data.collectedVersion){
           writtenSites.set(data.i,written.when)
+          phase809[data.i]=failed?'已记录'+data.state:
+            staged.get(data.i)&&data.attempted===2?'双样本已合并':'已写入'
           memo(bucket+data.i,{at:written.when,size:origin,state:data.state,valid:written.ok&&!['拒绝','分流差异','未知'].includes(data.state),version:data.collectedVersion})
         }
       }
@@ -933,9 +1049,10 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
     if(aux){
       aux.written=writtenSites.size
       if(dispatched809.length===1){
-        const i=dispatched809[0],state=writtenSites.has(i)?'已写入':phase809[i]
+        const i=dispatched809[0]
+        const state=phase809[i]
         if(state)aux.detail=sites[i][0]+' · '+state
-        else if(aux.detail?.endsWith('等待响应'))aux.detail=sites[i][0]+' · 未取得完整响应'
+        else if(/等待(响应|首样本|第二样本)$/.test(aux.detail||''))aux.detail=sites[i][0]+' · 未取得完整响应'
         else if(aux.detail?.endsWith('等待复核'))aux.detail=sites[i][0]+' · 复核未完成'
       }
     }
@@ -951,7 +1068,7 @@ export async function update(c:Context,mode:'auto'|'full'|'ip'|'media'|'ai',widg
       if(dispatched809.length&&!beforeReset(dispatchAt809)){
         for(const group of [0,1]){
           const entries=dispatched809.filter(i=>Number(i>=6)===group).map(i=>({
-            i,state:writtenSites.has(i)?'已写入':phase809[i]||reasons[i]?.note||'未确认'
+            i,state:phase809[i]||reasons[i]?.note||'未确认'
           }))
           if(!entries.length)continue
           const key=group?'ai809':'media809'
@@ -980,7 +1097,7 @@ async function verifyStandby(c:Context,entry:{id:string,data:any},end:number){
   return {...c,paths,saveRoutes:undefined}
 }
 
-async function verifyBatch480(c:Context,batch:{id:string,data:any}[],end:number){
+async function verifyBatch480(c:Context,batch:{id:string,data:any}[],end:number,staged:Stages846){
   const [st,rows]=await Promise.all([read('loon_status',{},undefined,end),policies(end)])
   if(tunnelChanged(c,st)){
     noteReconnect(c,st.startedAt)
@@ -1004,6 +1121,8 @@ async function verifyBatch480(c:Context,batch:{id:string,data:any}[],end:number)
     }else if(id.startsWith('site')){
       indices(Number(id.slice(4))).forEach(k=>keys.add(k))
       hops(data).forEach(h=>extra.add(h.url))
+      const hop=staged.get(data.i)?.hop
+      if(hop)extra.add(hop.url)
     }
   }
   const list=[...keys],links=[...extra],checking=Date.now()

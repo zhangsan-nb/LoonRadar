@@ -2,7 +2,7 @@
 
 **[一键导入最新版](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Flatest%2Fdownload%2FLoonRadar-Share.scripting%22%5D)**　·　[下载最新版 .scripting](https://github.com/zinhan666/LoonRadar/releases/latest/download/LoonRadar-Share.scripting)　·　[历史版本](https://github.com/zinhan666/LoonRadar/releases)
 
-**v8.3.21 通用分享版 · Build 044**　脚本名沿用 **Loon Radar Share 504**。首次使用请先[安装并连接 Loon](#1安装)。已有小组件可直接[核对升级结果](#更新后检查桌面)。
+**v8.3.22 通用分享版 · Build 045**　脚本名沿用 **Loon Radar Share 504**。首次使用请先[安装并连接 Loon](#1安装)。已有小组件可直接[核对升级结果](#更新后检查桌面)。
 
 [外观设置](#外观设置)　·　[出口 IP 与地图](#出口-ip-与地图)　·　[顶部时间](#如何看顶部的两个时间)　·　[定时维护](#可选定时维护)　·　[提交后桌面仍旧](#提交返回后桌面仍旧)　·　[版本校验](#6版本与校验)
 
@@ -18,13 +18,13 @@
 
 需要指定版本时，请按标签选择安装包。各版附件同名，请根据发布页和 SHA-256 辨别。回退前请备份当前脚本，旧版可能无法读取新版缓存和新选项。
 
-[v8.3.21 发布页](https://github.com/zinhan666/LoonRadar/releases/tag/v8.3.21)　·　[仅导入 v8.3.21](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Fdownload%2Fv8.3.21%2FLoonRadar-Share.scripting%22%5D)　·　[下载 v8.3.21](https://github.com/zinhan666/LoonRadar/releases/download/v8.3.21/LoonRadar-Share.scripting)
+[v8.3.22 发布页](https://github.com/zinhan666/LoonRadar/releases/tag/v8.3.22)　·　[仅导入 v8.3.22](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Fdownload%2Fv8.3.22%2FLoonRadar-Share.scripting%22%5D)　·　[下载 v8.3.22](https://github.com/zinhan666/LoonRadar/releases/download/v8.3.22/LoonRadar-Share.scripting)
 
 [v5.4.1 R2 发布页](https://github.com/zinhan666/LoonRadar/releases/tag/v5.4.1)　·　[仅导入 v5.4.1](https://www.scripting.fun/import_scripts/?urls=%5B%22https%3A%2F%2Fgithub.com%2Fzinhan666%2FLoonRadar%2Freleases%2Fdownload%2Fv5.4.1%2FLoonRadar-Share.scripting%22%5D)　·　[下载 v5.4.1](https://github.com/zinhan666/LoonRadar/releases/download/v5.4.1/LoonRadar-Share.scripting)
 
 ## 更新后检查桌面
 
-1. 在 Scripting 中核对脚本名 **Loon Radar Share 504** 与版本 **8.3.21**。确认旧组件和已有自动化仍指向同一份脚本。
+1. 在 Scripting 中核对脚本名 **Loon Radar Share 504** 与版本 **8.3.22**。确认旧组件和已有自动化仍指向同一份脚本。
 2. 打开「概览」核对基础快照，进入「诊断 → 小组件布局」选择精细地图或双栏信息。现有实例编号可以保留。
 3. 比较桌面的统计时间与请求数。若仍显示旧数据，请看[刷新与排查](#提交返回后桌面仍旧)。
 
@@ -111,7 +111,8 @@
 
 大号与竖屏默认使用精细地图。设置页可调整地图明暗和地区显示。两种尺寸都同时显示流媒体和 AI 各六项，竖屏保留七行排行。旧参数 `media` 可以保留，双卡始终同时显示。`p1` 至 `p4` 只区分实例。
 
-- 绿点表示当前定位，橙点表示线路仍匹配且未满两小时的历史定位。标记只表示出口城市或地区的大致位置。
+- 绿点表示当前定位，橙点表示历史定位。定位满两小时后，只有同一隧道、线路和策略选择仍匹配，近半小时内核对过同一地址，且没有更新的失败或冲突记录时，才继续显示橙点。历史样本满六小时后停止复用。标记只表示出口城市或地区的大致位置。
+- 线路核对后可用时间只有 800–1199 毫秒时，连续错过全查后可轮到单源基础定位。全查失败后也有机会降级查询。基础定位不更新风险评分，原评分一小时后失效。看到区域地图和「风险待核」同时出现属于正常情况。复核同址不会把原采样时间改成当前时间。
 - 开启地图且辅助检测时间充足时，已到期的成功样本在超过 90 分钟后可优先复查。如果上次完整复查未完成，冷却结束后也可提前获得一次机会。缺少出口样本且本隧道上次线路核对超时时，下一次符合条件的刷新可先单独核对 IP 检测线路。当外部维护的时间不够启动已到期的出口全查时，同一隧道和样本在后续维护中也有机会提前复查。优先复查会让部分服务检测延后。
 - 精细地图模式下，缺少区域底图、样本过期或出口无法核实时，显示无定位点的离线世界地图。选择「双栏信息」可关闭地图。测速组名称不能证明出口位置。允许交互时，点大号或竖屏的地图、IP 时间或历史时间，再点「复查 IP」确认联网。双栏信息模式可点 IP 标签。也可以在「概览」点「复查 IP」。新地区的离线底图需要在前台准备。地图本身不联网，出口与服务探测需要联网。
 - 在「诊断 → 小组件布局」可选择经典原生、精简原生、全链接或只读。只读时请从应用内操作。
@@ -166,6 +167,8 @@
 
 ## 5　如何读懂刷新诊断
 
+「基础定位」表示本轮只核对地理位置。「全查不足」表示可用时间未达到全查门槛。「空闲短窗轮转补测」表示其他适合短窗的任务已处理，脚本利用空闲名额重试此前未完成的服务。可结合来源响应、最近复核时间和写入数量判断进度。
+
 「缓存」保留原统计时间。服务卡的已测数只统计当前有效结果。「历史」表示旧结果，「延后检测」表示本轮时间不足，「≈」表示推断地区。
 
 「最近采集」中的出口时间与组件使用同一线路样本。外部维护会记录辅助窗口、线路核对耗时、复核预留、初始可用时间和分配时剩余时间。派发表示任务已分配，写入表示检测结果通过复核并保存。即使结果已写入，服务也可能需要登录或验证。横线表示未进入该阶段或没有对应记录。
@@ -180,9 +183,9 @@
 
 ## 6　版本与校验
 
-发布包名称为 `LoonRadar-Share.scripting`。版本 **8.3.21 Build 044** 的 SHA-256 为
+发布包名称为 `LoonRadar-Share.scripting`。版本 **8.3.22 Build 045** 的 SHA-256 为
 
-`d98bfd580a3000dd418147e04605f03048bc5d8130cce90ba3a558cd6c25a6b1`
+`07ccc55d7453980cc9e617a0835eb1982e49e8b449fedd09ffb11d9b82a0cce6`
 
 在 Windows 可执行 `Get-FileHash .\LoonRadar-Share.scripting -Algorithm SHA256`。哈希不匹配时请重新从指定版本的发布页下载。
 
